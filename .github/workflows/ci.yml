@@ -28,12 +28,23 @@ jobs:
           cache-dependency-path: |
             services/api/go.sum
             packages/plan-schema/go.sum
-      - name: plan-schema tests
+      - name: gofmt
+        run: |
+          files=$(gofmt -l packages/plan-schema services/api)
+          if [ -n "$files" ]; then
+            echo "$files"
+            exit 1
+          fi
+      - name: plan-schema vet and tests
         working-directory: packages/plan-schema
-        run: go test ./...
-      - name: api tests
+        run: |
+          go vet ./...
+          go test ./...
+      - name: api vet and tests
         working-directory: services/api
-        run: go test ./...
+        run: |
+          go vet ./...
+          go test ./...
       - name: evals
         working-directory: services/api
         run: go run ./cmd/evals -dir ../../evals/cases
