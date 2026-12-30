@@ -45,9 +45,6 @@ func (d Deployments) Spender(name string) (common.Address, error) {
 	case "MockSwapRouter":
 		return common.HexToAddress(d.MockSwapRouter), nil
 	default:
-		if common.IsHexAddress(name) {
-			return common.HexToAddress(name), nil
-		}
 		return common.Address{}, fmt.Errorf("unknown spender %q", name)
 	}
 }

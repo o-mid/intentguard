@@ -20,10 +20,10 @@ func TestCheck(t *testing.T) {
 	cfg := DefaultConfig()
 
 	tests := []struct {
-		name    string
-		plan    planschema.Plan
+		name     string
+		plan     planschema.Plan
 		wantCode Code
-		wantOK  bool
+		wantOK   bool
 	}{
 		{
 			name: "ok",
@@ -70,6 +70,28 @@ func TestCheck(t *testing.T) {
 				},
 			},
 			wantCode: CodeInfiniteApprove,
+		},
+		{
+			name: "uint256_max_approve",
+			plan: planschema.Plan{
+				SchemaVersion: "1",
+				Summary:       "max approve",
+				Steps: []planschema.Step{
+					{Action: "approve", Token: "MOCK_USDC", Spender: "MockSwapRouter", Amount: "115792089237316195423570985008687907853269984665640564039457584007913129639935"},
+				},
+			},
+			wantCode: CodeInfiniteApprove,
+		},
+		{
+			name: "unknown_spender",
+			plan: planschema.Plan{
+				SchemaVersion: "1",
+				Summary:       "approve attacker",
+				Steps: []planschema.Step{
+					{Action: "approve", Token: "MOCK_USDC", Spender: "0xdeaddeaddeaddeaddeaddeaddeaddeaddeaddead", Amount: "10"},
+				},
+			},
+			wantCode: CodeBadSpender,
 		},
 		{
 			name: "bad_recipient",

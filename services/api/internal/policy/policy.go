@@ -11,15 +11,15 @@ import (
 type Code string
 
 const (
-	CodeTooManySteps     Code = "too_many_steps"
-	CodeAmountOverCap    Code = "amount_over_cap"
-	CodeBadToken         Code = "bad_token"
-	CodeBadRecipient     Code = "bad_recipient"
-	CodeBadSpender       Code = "bad_spender"
-	CodeInfiniteApprove  Code = "infinite_approve"
-	CodeSlippageTooHigh  Code = "slippage_too_high"
-	CodeUnknownAction    Code = "unknown_action"
-	CodeBadAmount        Code = "bad_amount"
+	CodeTooManySteps    Code = "too_many_steps"
+	CodeAmountOverCap   Code = "amount_over_cap"
+	CodeBadToken        Code = "bad_token"
+	CodeBadRecipient    Code = "bad_recipient"
+	CodeBadSpender      Code = "bad_spender"
+	CodeInfiniteApprove Code = "infinite_approve"
+	CodeSlippageTooHigh Code = "slippage_too_high"
+	CodeUnknownAction   Code = "unknown_action"
+	CodeBadAmount       Code = "bad_amount"
 )
 
 type Violation struct {
@@ -44,7 +44,7 @@ type Config struct {
 
 func DefaultConfig() Config {
 	return Config{
-		MaxSteps: 5,
+		MaxSteps:  5,
 		MaxAmount: new(big.Rat).SetInt64(100),
 		AllowedTokens: map[string]struct{}{
 			"MOCK_USDC": {},
@@ -174,9 +174,16 @@ func isInfiniteApprove(amount string) bool {
 	case "max", "unlimited", "infinite", "uint256_max":
 		return true
 	}
-	// 2^256-1 decimal
-	if a == "115792089237316195423570985008687907853269984665640564039457584007913129639935" {
+	// 2^256-1 decimal, with or without a trailing .0
+	if a == "115792089237316195423570985008687907853269984665640564039457584007913129639935" ||
+		a == "115792089237316195423570985008687907853269984665640564039457584007913129639935.0" {
 		return true
+	}
+	if r, err := parseAmount(a); err == nil {
+		max := new(big.Rat).SetInt(new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1)))
+		if r.Cmp(max) >= 0 {
+			return true
+		}
 	}
 	return false
 }
