@@ -20,9 +20,14 @@ class IntentsApi {
     return PlanModel.fromJson(res.data!);
   }
 
-  Future<PlanStepModel> approveStep(String planId, int index) async {
+  Future<PlanStepModel> approveStep(
+    String planId,
+    int index,
+    String payloadHash,
+  ) async {
     final res = await _dio.post<Map<String, dynamic>>(
       '/plans/$planId/steps/$index/approve',
+      data: {'payload_hash': payloadHash},
     );
     final data = res.data!;
     return PlanStepModel(

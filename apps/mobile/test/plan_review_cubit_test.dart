@@ -106,7 +106,7 @@ void main() {
     'approve step refreshes plan',
     build: () {
       when(() => api.getPlan('plan-1')).thenAnswer((_) async => _afterApprove);
-      when(() => api.approveStep('plan-1', 0)).thenAnswer(
+      when(() => api.approveStep('plan-1', 0, '')).thenAnswer(
         (_) async => const PlanStepModel(
           index: 0,
           action: '',
@@ -156,7 +156,7 @@ void main() {
   blocTest<PlanReviewCubit, PlanReviewState>(
     'approve failure keeps plan and shows message',
     build: () {
-      when(() => api.approveStep('plan-1', 0)).thenThrow(Exception('fail'));
+      when(() => api.approveStep('plan-1', 0, '')).thenThrow(Exception('fail'));
       return PlanReviewCubit(api, 'plan-1');
     },
     seed: () => const PlanReviewState(

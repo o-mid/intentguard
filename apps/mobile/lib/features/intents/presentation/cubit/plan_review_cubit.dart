@@ -29,7 +29,8 @@ class PlanReviewCubit extends Cubit<PlanReviewState> {
     }
     emit(state.copyWith(busyStepIndex: index, clearMessage: true));
     try {
-      await _api.approveStep(plan.id, index);
+      final step = plan.steps.firstWhere((s) => s.index == index);
+      await _api.approveStep(plan.id, index, step.payloadHash);
       final refreshed = await _api.getPlan(plan.id);
       emit(PlanReviewState(status: PlanReviewStatus.ready, plan: refreshed));
     } catch (_) {

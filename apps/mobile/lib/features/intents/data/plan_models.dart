@@ -114,6 +114,7 @@ class PlanStepModel extends Equatable {
     this.txHash,
     this.error,
     this.payload = const StepPayload(),
+    this.payloadHash = '',
   });
 
   final int index;
@@ -123,6 +124,7 @@ class PlanStepModel extends Equatable {
   final String? txHash;
   final String? error;
   final StepPayload payload;
+  final String payloadHash;
 
   factory PlanStepModel.fromJson(Map<String, dynamic> json) {
     final payloadRaw = json['payload'];
@@ -136,12 +138,13 @@ class PlanStepModel extends Equatable {
       payload: StepPayload.fromJson(
         payloadRaw is Map<String, dynamic> ? payloadRaw : null,
       ),
+      payloadHash: json['payload_hash'] as String? ?? '',
     );
   }
 
   @override
   List<Object?> get props =>
-      [index, action, decodedSummary, status, txHash, error, payload];
+      [index, action, decodedSummary, status, txHash, error, payload, payloadHash];
 }
 
 class PlanModel extends Equatable {
