@@ -24,11 +24,11 @@ type Step struct {
 	To string `json:"to,omitempty"`
 
 	// swap
-	TokenIn         string `json:"tokenIn,omitempty"`
-	TokenOut        string `json:"tokenOut,omitempty"`
-	AmountIn        string `json:"amountIn,omitempty"`
-	MinAmountOut    string `json:"minAmountOut,omitempty"`
-	MaxSlippageBps  int    `json:"maxSlippageBps,omitempty"`
+	TokenIn        string `json:"tokenIn,omitempty"`
+	TokenOut       string `json:"tokenOut,omitempty"`
+	AmountIn       string `json:"amountIn,omitempty"`
+	MinAmountOut   string `json:"minAmountOut,omitempty"`
+	MaxSlippageBps int    `json:"maxSlippageBps,omitempty"`
 }
 
 func Parse(raw []byte) (Plan, error) {

@@ -73,6 +73,7 @@ func main() {
 		Plans:       plans,
 		Chain:       chain,
 		Deployments: deployments,
+		Policy:      policy.DefaultConfig(),
 	}
 
 	authHandlers := httpapi.AuthHandlers{

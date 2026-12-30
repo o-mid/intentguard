@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -26,6 +27,13 @@ func TestLLMPlanner_happyPath(t *testing.T) {
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer sk-test" {
 			t.Fatalf("auth=%q", got)
+		}
+		var req chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatal(err)
+		}
+		if len(req.Messages) != 2 || !strings.Contains(req.Messages[1].Content, "<<<\nswap 10 USDC\n>>>") {
+			t.Fatalf("user content=%q", req.Messages[1].Content)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"choices": []map[string]any{
@@ -95,6 +103,34 @@ func TestLLMPlanner_retriesThenUnavailable(t *testing.T) {
 	}
 	if hits.Load() != 2 {
 		t.Fatalf("hits=%d want 2", hits.Load())
+	}
+}
+
+func TestLLMPlanner_rejectsExtraFields(t *testing.T) {
+	planJSON := `{
+		"schemaVersion":"1",
+		"summary":"Swap 10 MOCK_USDC",
+		"calldata":"0xdead",
+		"steps":[
+			{"action":"approve","token":"MOCK_USDC","spender":"MockSwapRouter","amount":"10"}
+		]
+	}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{
+				{"message": map[string]string{"content": planJSON}},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	p, err := NewLLM(LLMOptions{BaseURL: srv.URL, APIKey: "k", HTTPClient: srv.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.Plan(context.Background(), "swap 10 USDC")
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err=%v want ErrUnavailable", err)
 	}
 }
 

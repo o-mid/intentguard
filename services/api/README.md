@@ -18,13 +18,13 @@ Go HTTP service for IntentGuard: auth, intents → plans, per-step approve again
 | `PLANNER_MODE` | no | `mock` |
 | `LLM_API_KEY` | if `PLANNER_MODE=llm` | — |
 | `LLM_BASE_URL` | no | `https://api.openai.com/v1` |
-| `LLM_MODEL` | no | `gpt-4o-mini` |
+| `LLM_MODEL` | no | provider default in `internal/planner` |
 
 `EXECUTOR_PRIVATE_KEY` default is Anvil’s first unlocked key — never use on a real network.
 
 ### Planner modes
 
-- `PLANNER_MODE=mock` (default, compose/CI): deterministic keyword fixtures, no network, no API key.
+- `PLANNER_MODE=mock` (default, compose/CI): anchored intent fixtures, no network, no API key. Extra clauses around a keyword do not plan.
 - `PLANNER_MODE=llm`: OpenAI-compatible chat completions. Set `LLM_API_KEY`. Optional `LLM_BASE_URL` / `LLM_MODEL` for other providers.
 
 LLM output is still JSON-schema validated and policy-checked before any step can be approved. Timeouts and one retry surface as HTTP `503` / `planner_unavailable`. Model hex is never executed.
@@ -60,9 +60,15 @@ go run ./cmd/api
 # register / login, then:
 curl -s -X POST localhost:8080/intents -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' -d '{"text":"swap 10 USDC"}'
-# approve steps 0 then 1
-curl -s -X POST localhost:8080/plans/$PLAN_ID/steps/0/approve -H "Authorization: Bearer $ACCESS_TOKEN"
-curl -s -X POST localhost:8080/plans/$PLAN_ID/steps/1/approve -H "Authorization: Bearer $ACCESS_TOKEN"
+# approve steps 0 then 1 with the payload_hash from GET /plans/$PLAN_ID
+curl -s -X POST localhost:8080/plans/$PLAN_ID/steps/0/approve \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"payload_hash":"HASH_FROM_PLAN"}'
+curl -s -X POST localhost:8080/plans/$PLAN_ID/steps/1/approve \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"payload_hash":"HASH_FROM_PLAN"}'
 curl -s localhost:8080/health
 ```
 
@@ -81,5 +87,5 @@ With `PLANNER_MODE=mock`:
 export PLANNER_MODE=llm
 export LLM_API_KEY=sk-...
 # export LLM_BASE_URL=https://api.openai.com/v1
-# export LLM_MODEL=gpt-4o-mini
+# export LLM_MODEL=your-model-id
 ```

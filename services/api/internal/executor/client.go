@@ -14,9 +14,9 @@ import (
 )
 
 type Chain struct {
-	client *ethclient.Client
-	key    *ecdsa.PrivateKey
-	from   common.Address
+	client  *ethclient.Client
+	key     *ecdsa.PrivateKey
+	from    common.Address
 	chainID *big.Int
 }
 

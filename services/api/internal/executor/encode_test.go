@@ -30,6 +30,15 @@ func TestParseAmount(t *testing.T) {
 	}
 }
 
+func TestEncodeApprove_rejectsUnknownSpender(t *testing.T) {
+	_, err := EncodeStep(planschema.Step{
+		Action: "approve", Token: "MOCK_USDC", Spender: "0xdeaddeaddeaddeaddeaddeaddeaddeaddeaddead", Amount: "10",
+	}, testDeployments())
+	if err == nil {
+		t.Fatal("expected unknown spender to fail encoding")
+	}
+}
+
 func TestEncodeApproveAndSwap(t *testing.T) {
 	d := testDeployments()
 	approve, err := EncodeStep(planschema.Step{

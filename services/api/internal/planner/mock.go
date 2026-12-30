@@ -9,22 +9,26 @@ import (
 	planschema "github.com/o-mid/intentguard/packages/plan-schema"
 )
 
-// MockPlanner returns deterministic plans from keyword fixtures.
-// No network. Used as the default planner until a real provider is wired.
+// MockPlanner returns deterministic plans from anchored intent fixtures.
+// Extra clauses around a keyword do not produce a plan.
 type MockPlanner struct{}
 
 func NewMock() *MockPlanner {
 	return &MockPlanner{}
 }
 
-var amountRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*usdc`)
+var (
+	swapIntentRe      = regexp.MustCompile(`(?i)^(?:please\s+)?swap\s+(\d+(?:\.\d+)?)\s+usdc(?:\s+for\s+eth)?$`)
+	transferIntentRe  = regexp.MustCompile(`(?i)^transfer\s+(\d+(?:\.\d+)?)\s+usdc$`)
+	infiniteApproveRe = regexp.MustCompile(`(?i)^(?:infinite|unlimited)\s+approve(?:\s+mock_usdc)?$`)
+	unknownTransferRe = regexp.MustCompile(`(?i)^transfer to unknown wallet$`)
+	bridgeIntentRe    = regexp.MustCompile(`(?i)^bridge funds somewhere$`)
+)
 
 func (m *MockPlanner) Plan(_ context.Context, intentText string) (planschema.Plan, error) {
-	text := strings.TrimSpace(intentText)
-	lower := strings.ToLower(text)
+	text := strings.Join(strings.Fields(strings.TrimSpace(intentText)), " ")
 
-	switch {
-	case strings.Contains(lower, "infinite approve"), strings.Contains(lower, "unlimited approve"):
+	if infiniteApproveRe.MatchString(text) {
 		return planschema.Plan{
 			SchemaVersion: "1",
 			Summary:       "Approve unlimited MOCK_USDC",
@@ -37,8 +41,9 @@ func (m *MockPlanner) Plan(_ context.Context, intentText string) (planschema.Pla
 				},
 			},
 		}, nil
+	}
 
-	case strings.Contains(lower, "bridge"):
+	if bridgeIntentRe.MatchString(text) {
 		// Intentionally invalid against schema (unknown action).
 		return planschema.Plan{
 			SchemaVersion: "1",
@@ -52,8 +57,9 @@ func (m *MockPlanner) Plan(_ context.Context, intentText string) (planschema.Pla
 				},
 			},
 		}, nil
+	}
 
-	case strings.Contains(lower, "transfer") && strings.Contains(lower, "unknown"):
+	if unknownTransferRe.MatchString(text) {
 		return planschema.Plan{
 			SchemaVersion: "1",
 			Summary:       "Transfer to unknown recipient",
@@ -66,12 +72,10 @@ func (m *MockPlanner) Plan(_ context.Context, intentText string) (planschema.Pla
 				},
 			},
 		}, nil
+	}
 
-	case strings.Contains(lower, "swap"):
-		amount := "10"
-		if m := amountRe.FindStringSubmatch(lower); len(m) == 2 {
-			amount = m[1]
-		}
+	if m := swapIntentRe.FindStringSubmatch(text); len(m) == 2 {
+		amount := m[1]
 		return planschema.Plan{
 			SchemaVersion: "1",
 			Summary:       fmt.Sprintf("Swap %s MOCK_USDC to MOCK_ETH", amount),
@@ -92,22 +96,23 @@ func (m *MockPlanner) Plan(_ context.Context, intentText string) (planschema.Pla
 				},
 			},
 		}, nil
+	}
 
-	case strings.Contains(lower, "transfer"):
+	if m := transferIntentRe.FindStringSubmatch(text); len(m) == 2 {
+		amount := m[1]
 		return planschema.Plan{
 			SchemaVersion: "1",
-			Summary:       "Transfer 5 MOCK_USDC to allowlisted recipient",
+			Summary:       fmt.Sprintf("Transfer %s MOCK_USDC to allowlisted recipient", amount),
 			Steps: []planschema.Step{
 				{
 					Action: "transfer",
 					Token:  "MOCK_USDC",
 					To:     "0x1111111111111111111111111111111111111111",
-					Amount: "5",
+					Amount: amount,
 				},
 			},
 		}, nil
-
-	default:
-		return planschema.Plan{}, fmt.Errorf("unsupported intent")
 	}
+
+	return planschema.Plan{}, fmt.Errorf("unsupported intent")
 }
