@@ -72,5 +72,6 @@ stateDiagram-v2
 2. Planner returns Plan JSON; API validates schema and policy.
 3. Plan persists as `awaiting_approval` with pending steps.
 4. Client loads `GET /plans/{id}`; user approves step 0…n in order.
-5. Executor ABI-encodes the stored step, sends tx on Anvil, records hash/status.
-6. When all steps succeed, plan is `completed`.
+5. Client posts `/plans/{id}/steps/{n}/approve` with the step `payload_hash`.
+6. API rejects a missing or mismatched hash, re-runs schema and policy, then ABI-encodes the stored step and sends the tx on Anvil.
+7. When all steps succeed, plan is `completed`.

@@ -58,10 +58,17 @@ PLAN_ID=$(echo "$RESP" | jq -r .plan.id)
 Expect plan status `awaiting_approval` with approve + swap steps.
 
 ```bash
+HASH0=$(echo "$RESP" | jq -r '.plan.steps[0].payload_hash')
 curl -s -X POST "localhost:8080/plans/$PLAN_ID/steps/0/approve" \
-  -H "Authorization: Bearer $ACCESS" | jq .
+  -H "Authorization: Bearer $ACCESS" \
+  -H 'Content-Type: application/json' \
+  -d "{\"payload_hash\":\"$HASH0\"}" | jq .
+PLAN=$(curl -s "localhost:8080/plans/$PLAN_ID" -H "Authorization: Bearer $ACCESS")
+HASH1=$(echo "$PLAN" | jq -r '.steps[1].payload_hash')
 curl -s -X POST "localhost:8080/plans/$PLAN_ID/steps/1/approve" \
-  -H "Authorization: Bearer $ACCESS" | jq .
+  -H "Authorization: Bearer $ACCESS" \
+  -H 'Content-Type: application/json' \
+  -d "{\"payload_hash\":\"$HASH1\"}" | jq .
 curl -s "localhost:8080/plans/$PLAN_ID" \
   -H "Authorization: Bearer $ACCESS" | jq .
 ```
