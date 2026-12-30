@@ -33,6 +33,7 @@ type stepResponse struct {
 	DecodedSummary string          `json:"decoded_summary"`
 	Status         string          `json:"status"`
 	Payload        json.RawMessage `json:"payload"`
+	PayloadHash    string          `json:"payload_hash"`
 	TxHash         *string         `json:"tx_hash,omitempty"`
 	Error          *string         `json:"error,omitempty"`
 }
@@ -66,7 +67,7 @@ func (h IntentHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text := strings.TrimSpace(req.Text)
-	if text == "" {
+	if text == "" || len(text) > 280 {
 		writeError(w, http.StatusBadRequest, "invalid_intent")
 		return
 	}
@@ -165,6 +166,7 @@ func toPlanResponse(p store.Plan) planResponse {
 			DecodedSummary: st.DecodedSummary,
 			Status:         st.Status,
 			Payload:        st.PayloadJSON,
+			PayloadHash:    st.PayloadHash,
 			TxHash:         st.TxHash,
 			Error:          st.Error,
 		})
