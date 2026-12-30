@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	planschema "github.com/o-mid/intentguard/packages/plan-schema"
+	"github.com/o-mid/intentguard/services/api/internal/executor"
 	"github.com/o-mid/intentguard/services/api/internal/planner"
 	"github.com/o-mid/intentguard/services/api/internal/policy"
 	"github.com/o-mid/intentguard/services/api/internal/store"
@@ -94,6 +95,7 @@ func (s Service) Submit(ctx context.Context, userID, text string) (Result, error
 			Index:          i,
 			Action:         st.Action,
 			PayloadJSON:    payload,
+			PayloadHash:    executor.PayloadHash(payload),
 			DecodedSummary: decodeSummary(st),
 			Status:         StepPending,
 		})
@@ -154,6 +156,7 @@ func (s Service) persistRejected(ctx context.Context, intentID string, planned p
 			Index:          i,
 			Action:         st.Action,
 			PayloadJSON:    payload,
+			PayloadHash:    executor.PayloadHash(payload),
 			DecodedSummary: decodeSummary(st),
 			Status:         status,
 		})

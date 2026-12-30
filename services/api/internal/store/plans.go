@@ -11,28 +11,30 @@ import (
 )
 
 type Plan struct {
-	ID                string
-	IntentID          string
-	SchemaVersion     string
-	Status            string
-	Summary           string
-	RawModelJSON      json.RawMessage
-	RejectionReasons  json.RawMessage
-	CreatedAt         time.Time
-	Steps             []PlanStep
-	UserID            string
+	ID               string
+	IntentID         string
+	SchemaVersion    string
+	Status           string
+	Summary          string
+	RawModelJSON     json.RawMessage
+	RejectionReasons json.RawMessage
+	CreatedAt        time.Time
+	Steps            []PlanStep
+	UserID           string
 }
 
 type PlanStep struct {
-	ID              string
-	PlanID          string
-	Index           int
-	Action          string
-	PayloadJSON     json.RawMessage
-	DecodedSummary  string
-	Status          string
-	TxHash          *string
-	Error           *string
+	ID                  string
+	PlanID              string
+	Index               int
+	Action              string
+	PayloadJSON         json.RawMessage
+	PayloadHash         string
+	ApprovedPayloadHash *string
+	DecodedSummary      string
+	Status              string
+	TxHash              *string
+	Error               *string
 }
 
 type Plans struct {
@@ -64,14 +66,14 @@ func (s *Plans) Create(ctx context.Context, p Plan, steps []PlanStep) (Plan, err
 	}
 
 	const sq = `
-		INSERT INTO plan_steps (plan_id, step_index, action, payload_json, decoded_summary, status)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id::text, plan_id::text, step_index, action, payload_json, decoded_summary, status, tx_hash, error
+		INSERT INTO plan_steps (plan_id, step_index, action, payload_json, payload_hash, decoded_summary, status)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id::text, plan_id::text, step_index, action, payload_json, payload_hash, approved_payload_hash, decoded_summary, status, tx_hash, error
 	`
 	for _, st := range steps {
 		var saved PlanStep
-		err = tx.QueryRow(ctx, sq, out.ID, st.Index, st.Action, st.PayloadJSON, st.DecodedSummary, st.Status).
-			Scan(&saved.ID, &saved.PlanID, &saved.Index, &saved.Action, &saved.PayloadJSON, &saved.DecodedSummary, &saved.Status, &saved.TxHash, &saved.Error)
+		err = tx.QueryRow(ctx, sq, out.ID, st.Index, st.Action, st.PayloadJSON, st.PayloadHash, st.DecodedSummary, st.Status).
+			Scan(&saved.ID, &saved.PlanID, &saved.Index, &saved.Action, &saved.PayloadJSON, &saved.PayloadHash, &saved.ApprovedPayloadHash, &saved.DecodedSummary, &saved.Status, &saved.TxHash, &saved.Error)
 		if err != nil {
 			return Plan{}, err
 		}
@@ -105,7 +107,7 @@ func (s *Plans) ByIDForUser(ctx context.Context, planID, userID string) (Plan, e
 	}
 
 	const sq = `
-		SELECT id::text, plan_id::text, step_index, action, payload_json, decoded_summary, status, tx_hash, error
+		SELECT id::text, plan_id::text, step_index, action, payload_json, payload_hash, approved_payload_hash, decoded_summary, status, tx_hash, error
 		FROM plan_steps
 		WHERE plan_id = $1
 		ORDER BY step_index
@@ -117,7 +119,7 @@ func (s *Plans) ByIDForUser(ctx context.Context, planID, userID string) (Plan, e
 	defer rows.Close()
 	for rows.Next() {
 		var st PlanStep
-		if err := rows.Scan(&st.ID, &st.PlanID, &st.Index, &st.Action, &st.PayloadJSON, &st.DecodedSummary, &st.Status, &st.TxHash, &st.Error); err != nil {
+		if err := rows.Scan(&st.ID, &st.PlanID, &st.Index, &st.Action, &st.PayloadJSON, &st.PayloadHash, &st.ApprovedPayloadHash, &st.DecodedSummary, &st.Status, &st.TxHash, &st.Error); err != nil {
 			return Plan{}, err
 		}
 		out.Steps = append(out.Steps, st)
@@ -149,11 +151,11 @@ func (s *Plans) ClaimStep(ctx context.Context, planID string, index int) (PlanSt
 		SET status = 'submitting'
 		WHERE plan_id = $1 AND step_index = $2
 		  AND status IN ('pending', 'approved', 'failed')
-		RETURNING id::text, plan_id::text, step_index, action, payload_json, decoded_summary, status, tx_hash, error
+		RETURNING id::text, plan_id::text, step_index, action, payload_json, payload_hash, approved_payload_hash, decoded_summary, status, tx_hash, error
 	`
 	var st PlanStep
 	err := s.pool.QueryRow(ctx, q, planID, index).
-		Scan(&st.ID, &st.PlanID, &st.Index, &st.Action, &st.PayloadJSON, &st.DecodedSummary, &st.Status, &st.TxHash, &st.Error)
+		Scan(&st.ID, &st.PlanID, &st.Index, &st.Action, &st.PayloadJSON, &st.PayloadHash, &st.ApprovedPayloadHash, &st.DecodedSummary, &st.Status, &st.TxHash, &st.Error)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PlanStep{}, ErrConflict
 	}
@@ -190,16 +192,48 @@ func (s *Plans) CancelForUser(ctx context.Context, planID, userID string) (Plan,
 	return s.ByIDForUser(ctx, planID, userID)
 }
 
+func (s *Plans) RecordApproval(ctx context.Context, planID string, index int, payloadHash string) error {
+	const q = `
+		UPDATE plan_steps
+		SET approved_payload_hash = $3, status = CASE WHEN status = 'pending' THEN 'approved' ELSE status END
+		WHERE plan_id = $1 AND step_index = $2
+	`
+	tag, err := s.pool.Exec(ctx, q, planID, index, payloadHash)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Plans) RecordBroadcast(ctx context.Context, planID string, index int, txHash string) error {
+	const q = `
+		UPDATE plan_steps
+		SET tx_hash = $3
+		WHERE plan_id = $1 AND step_index = $2 AND status = 'submitting'
+	`
+	tag, err := s.pool.Exec(ctx, q, planID, index, txHash)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Plans) FinishStep(ctx context.Context, planID string, index int, status string, txHash, errMsg *string) (PlanStep, error) {
 	const q = `
 		UPDATE plan_steps
 		SET status = $3, tx_hash = $4, error = $5
 		WHERE plan_id = $1 AND step_index = $2
-		RETURNING id::text, plan_id::text, step_index, action, payload_json, decoded_summary, status, tx_hash, error
+		RETURNING id::text, plan_id::text, step_index, action, payload_json, payload_hash, approved_payload_hash, decoded_summary, status, tx_hash, error
 	`
 	var st PlanStep
 	err := s.pool.QueryRow(ctx, q, planID, index, status, txHash, errMsg).
-		Scan(&st.ID, &st.PlanID, &st.Index, &st.Action, &st.PayloadJSON, &st.DecodedSummary, &st.Status, &st.TxHash, &st.Error)
+		Scan(&st.ID, &st.PlanID, &st.Index, &st.Action, &st.PayloadJSON, &st.PayloadHash, &st.ApprovedPayloadHash, &st.DecodedSummary, &st.Status, &st.TxHash, &st.Error)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PlanStep{}, ErrNotFound
 	}
